@@ -8,11 +8,14 @@ import {fail, id, integer, text} from './core/input.js';
 import type {Instant} from './core/input.js';
 import {Store} from './core/store.js';
 import {createParty, grantPermit, partyDetails, reviseContact, revokePermit} from './commission/registry.js';
-import {agreementParties, agreementView, amendAgreement, endAgreement, proposeAgreement,
+import {agreementParties, agreementView, amendAgreement, proposeAgreement,
   signAgreement} from './commission/agreement.js';
 import {approveArtwork, artworkView, createArtwork, retireArtwork} from './commission/artwork.js';
 import {complianceDesk, relationshipEvidence} from './commission/review.js';
 import {decideReport, fileReport, filingDesk, setCalendar} from './commission/filing.js';
+import {backfillLot, confirmWinddownStock, decideTerminationReport, destroyWinddownLabels,
+  endAgreement, fileTerminationReport, recordWinddownGoods, settleTermination, terminationDesk}
+  from './commission/termination.js';
 import {addPackagingProof, lotSources, openLot, rejectLot} from './plant/lots.js';
 import type {Lot} from './plant/lots.js';
 import {recordInspection, releaseLot} from './plant/clearance.js';
@@ -33,6 +36,13 @@ const routes: Routes = {
     'amend-agreement': amendAgreement,
     'sign-agreement': signAgreement,
     'end-agreement': endAgreement,
+    'backfill-lot': backfillLot,
+    'confirm-winddown-stock': confirmWinddownStock,
+    'record-winddown-goods': recordWinddownGoods,
+    'destroy-winddown-labels': destroyWinddownLabels,
+    'file-termination-report': fileTerminationReport,
+    'decide-termination-report': decideTerminationReport,
+    'settle-termination': settleTermination,
     'file-report': fileReport,
     'decide-report': decideReport,
     'set-calendar': setCalendar,
@@ -96,6 +106,7 @@ const routes: Routes = {
       const {after, limit} = pageArguments(params);
       return view.activity(id({key}, 'key'), after, limit, actor.org);
     },
+    termination: (view, actor, key) => terminationDesk(view, actor, id({key}, 'key')),
   },
   publicQueries: {
     lot: (view,key) => publicLot(view,id({key},'key')),

@@ -33,7 +33,7 @@ export interface Agreement extends Entity {
   proposedAt: Instant;
   brandSign: Signoff;
   plantSign?: Signoff;
-  ended?: {at: Instant; reason: string; by: string};
+  ended?: {at: Instant; reason: string; by: string; effectiveAt: Instant; agreementVersion: string};
 }
 export interface AgreementVersion extends Entity {
   agreementId: string;
@@ -137,10 +137,10 @@ export function amendAgreement(tx: Unit, body: Json): Agreement {
   role(tx.actor, 'brand');
   const item = tx.require<Agreement>('agreement', id(body, 'agreement'));
   member(tx.actor, item.brand);
-  tx.assertVersion(item, version(body));
   if (item.state === 'ended') {
     fail('agreement_ended', '终止后的委托不能变更');
   }
+  tx.assertVersion(item, version(body));
   const terms = termsFrom(body.terms);
   const fingerprint = digest(canonical({brand: item.brand, plant: item.plant, terms}));
   if (fingerprint === item.fingerprint) {
@@ -156,37 +156,32 @@ export function amendAgreement(tx: Unit, body: Json): Agreement {
   return next;
 }
 
-export function endAgreement(tx: Unit, body: Json): Agreement {
-  role(tx.actor, 'brand', 'plant');
-  const item = tx.require<Agreement>('agreement', id(body, 'agreement'));
-  member(tx.actor, tx.actor.role === 'brand' ? item.brand : item.plant);
-  tx.assertVersion(item, version(body));
-  if (item.state === 'ended') {
-    fail('agreement_ended', '该委托已终止');
-  }
-  const ended = {at: tx.at, reason: text(body, 'reason', 300), by: tx.actor.id};
-  const next = tx.change('agreement', item, {state: 'ended', ended});
-  tx.audit({kind: 'agreement.ended', subject: item.id, orgs: agreementParties(item), detail: ended});
-  return next;
-}
-
 export function signedVersions(view: View, agreementId: string): AgreementVersion[] {
   return view.all<AgreementVersion>('agreementVersion')
     .filter(value => value.agreementId === agreementId)
     .sort((left, right) => left.contractRevision - right.contractRevision);
 }
 
-export function currentAgreement(view: View, agreementId: string, at: Instant): AgreementVersion {
-  const current = view.require<Agreement>('agreement', agreementId);
-  if (current.state === 'ended') {
-    fail('agreement_ended', '委托已经终止');
-  }
+/**
+ * 终止后仍要按“当时适用的签署版本”核对已生产批次，因此不能走 currentAgreement
+ * （它会直接拒绝已终止委托）。按生产时间取已签发且条款已生效的最后一版。
+ */
+export function versionAt(view: View, agreementId: string, at: Instant): AgreementVersion {
   const signed = signedVersions(view, agreementId).filter(item =>
     item.issuedAt <= at && item.terms.validFrom <= at,
   ).at(-1);
   if (!signed) {
     fail('agreement_unsigned', '没有生效的双方签署版本');
   }
+  return signed;
+}
+
+export function currentAgreement(view: View, agreementId: string, at: Instant): AgreementVersion {
+  const current = view.require<Agreement>('agreement', agreementId);
+  if (current.state === 'ended') {
+    fail('agreement_ended', '委托已经终止，新批次登记已关闭');
+  }
+  const signed = versionAt(view, agreementId, at);
   assertTerms(view, signed, at);
   return signed;
 }

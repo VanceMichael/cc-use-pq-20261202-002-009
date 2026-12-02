@@ -26,6 +26,7 @@ export interface Lot extends Entity {
   bookedAt: Instant;
   sources: SourceLot[];
   disposition: 'open' | 'released' | 'rejected';
+  backfilled?: boolean;
   release?: {at: Instant; by: string; inspection: string; packagingProof: string};
   rejection?: {at: Instant; by: string; reason: string};
 }
@@ -43,7 +44,7 @@ export interface PackagingProof extends Entity {
   statement: string;
 }
 
-function sourceLots(body: Json): SourceLot[] {
+export function sourceLotLines(body: Json): SourceLot[] {
   return unique(list(body, 'sources', 200).map(value => {
     const row = object(value);
     return {supplier: id(row, 'supplier'), supplierLot: id(row, 'supplierLot'),
@@ -87,7 +88,7 @@ export function openLot(tx: Unit, body: Json): Lot {
   const item = tx.insert<Lot>('lot', {
     id: id(body, 'lot'), revision: 1, agreementId, agreementVersion: contract.id, artwork: artwork.id,
     artworkFingerprint: artwork.fingerprint, brand: contract.brand, plant: contract.plant,
-    produced, producedAt, bookedAt: tx.at, sources: sourceLots(body), disposition: 'open',
+    produced, producedAt, bookedAt: tx.at, sources: sourceLotLines(body), disposition: 'open',
   });
   tx.audit({kind: 'lot.opened', subject: item.id, orgs: agreementParties(item),
     detail: {producedAt, produced, contract: contract.id, artwork: artwork.id}});
